@@ -4,7 +4,7 @@ Secrets (set as Render environment variables, never in code):
   TG_API_ID, TG_API_HASH, TG_SESSION, GEMINI_API_KEY
 Optional: GEMINI_MODEL
 """
-import os, re, asyncio, threading, logging, traceback
+import os, re, asyncio, threading, logging, traceback, hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
@@ -28,7 +28,23 @@ SYSTEM = ("You solve short quiz tasks posted by a course bot. Use code execution
           "Reply with ONLY the final answer text, exactly in the format the "
           "question asks for. No explanation, no quotes, no code fences.")
 
+def local_git_hash(text: str):
+    """If the task asks for a git blob hash of a given line, compute it exactly."""
+    if not re.search(r"git\s+hash-object|git\s+blob\s+hash", text, re.I):
+        return None
+    m = re.search(r"newline\)?\s*:\s*\n\s*\n([^\n]+)", text, re.I)
+    if not m:
+        return None
+    line = m.group(1).rstrip("\r")
+    data = line.encode("utf-8")
+    if not re.search(r"no trailing newline|without a newline|without newline", text, re.I):
+        data += b"\n"
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
 def solve(question: str, feedback: str = "") -> str:
+    h = local_git_hash(question)
+    if h:
+        return h
     prompt = SYSTEM + "\n\n" + question
     if feedback:
         prompt += f"\n\nYour previous attempt was wrong ({feedback}). Try again."
