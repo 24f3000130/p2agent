@@ -79,4 +79,23 @@ async def submit(mid, msg, feedback=""):
     await msg.reply(f"/answer {key} {answer}")
     print(f"[{key}] attempt {n+1}: {answer[:80]}", flush=True)
 
-@tg.on(events.NewMessage(func=
+@tg.on(events.NewMessage(func=lambda e: e.is_group))
+async def on_group(event):
+    print("[group]", (event.raw_text or "")[:120], flush=True)  # placeholder
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"agent alive")
+    def log_message(self, *a): pass
+
+def serve():
+    HTTPServer(("0.0.0.0", int(os.environ.get("PORT", 7860))), H).serve_forever()
+
+async def main():
+    threading.Thread(target=serve, daemon=True).start()
+    await tg.start()
+    me = await tg.get_me()
+    print("Agent running as", me.first_name, flush=True)
+    await tg.run_until_disconnected()
+
+asyncio.run(main())
