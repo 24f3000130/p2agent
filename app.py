@@ -20,8 +20,11 @@ tg = TelegramClient(StringSession(os.environ["TG_SESSION"]),
 ai = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 SYSTEM = ("You solve short quiz tasks posted by a course bot. Use code execution "
-          "for any calculation. Reply with ONLY the final answer text, exactly in "
-          "the format the question asks for. No explanation.")
+          "for any calculation. A git blob hash of file content is "
+          "sha1(b'blob ' + str(len(data)).encode() + b'\\0' + data).hexdigest(), "
+          "where data is the exact bytes (respect 'no trailing newline'). "
+          "Reply with ONLY the final answer text, exactly in the format the "
+          "question asks for. No explanation, no quotes, no code fences.")
 
 def solve(question: str, feedback: str = "") -> str:
     prompt = SYSTEM + "\n\n" + question
@@ -40,12 +43,16 @@ pending = {}  # question msg id -> [key, question, attempts]
 @tg.on(events.NewMessage(chats=BOT))
 async def on_bot(event):
     text = event.raw_text or ""
-    m = re.search(r"/answer\s+(\S+)\s+ANSWER", text)
+    m = re.search(r"/answer\s+(\S+)\s+\S+", text)
     if m and "Reply to this message to submit" in text:
-        prev = await tg.get_messages(BOT, limit=3)
-        question = "\n\n".join(p.raw_text for p in reversed(prev) if p.raw_text)
-        pending[event.id] = [m.group(1), question, 0]
+        pending[event.id] = [m.group(1), text, 0]
         await submit(event.id, event)
+        return
+    if re.search(r"Send\s+/test_agent\s+HASH", text):
+        ans = await asyncio.to_thread(solve, text)
+        if ans:
+            await tg.send_message(BOT, f"/test_agent {ans}")
+            print(f"[test_agent] sent {ans[:60]}", flush=True)
         return
     if text.startswith("Incorrect") and pending:
         mid = max(pending)
@@ -55,7 +62,7 @@ async def on_bot(event):
 
 async def submit(mid, msg, feedback=""):
     key, q, n = pending[mid]
-    answer = await asyncio.to_thread(solve, q, feedback)
+    answer = (await asyncio.to_thread(solve, q, feedback)).strip().strip("`")
     if not answer:
         return
     pending[mid][2] = n + 1
