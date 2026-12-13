@@ -1,6 +1,6 @@
 """
-TDS P2 overnight agent (Hugging Face Spaces + Gemini free tier).
-Secrets (set as Space secrets, never in code):
+TDS P2 overnight agent (Render + Gemini free tier).
+Secrets (set as Render environment variables, never in code):
   TG_API_ID, TG_API_HASH, TG_SESSION, GEMINI_API_KEY
 Optional: GEMINI_MODEL
 """
@@ -45,6 +45,8 @@ async def on_bot(event):
     text = event.raw_text or ""
     m = re.search(r"/answer\s+(\S+)\s+\S+", text)
     if m and "Reply to this message to submit" in text:
+        if m.group(1).lower().startswith(("participation", "attendance", "split")):
+            return  # leave these for me to do by hand
         pending[event.id] = [m.group(1), text, 0]
         await submit(event.id, event)
         return
